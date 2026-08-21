@@ -96,22 +96,15 @@ export default function AdminDashboard() {
     return () => unsubStats();
   }, []);
 
-  // ── Auth guard (robust – never redirect before we know state) ──────────────
+  // ── Auth guard (Pure Firebase Auth) ──────────────────────────────
   useEffect(() => {
-    const pinOk = typeof sessionStorage !== "undefined" &&
-                  sessionStorage.getItem("admin_pin_auth") === "true";
-
     const unsub = onAuthStateChanged(auth, (user) => {
       if (!mounted.current) return;
       if (user) {
         setAuthState("ok");
         setUserLabel(user.email || "Admin");
-      } else if (pinOk) {
-        setAuthState("ok");
-        setUserLabel("🔢 PIN Admin");
       } else {
         setAuthState("denied");
-        // small delay so redirects don't race with static hydration
         setTimeout(() => router.replace("/admin"), 300);
       }
     });
@@ -265,7 +258,6 @@ export default function AdminDashboard() {
   }, [data, userLabel]);
 
   const handleLogout = async () => {
-    if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("admin_pin_auth");
     try { await signOut(auth); } catch {}
     router.replace("/admin");
   };
