@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, signInWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
@@ -69,6 +69,7 @@ export default function AdminDashboard() {
   const [cloudOk,     setCloudOk]     = useState<boolean | null>(null);
   const [toast,       setToast]       = useState("");
   const [openEvents,  setOpenEvents]  = useState<number | null>(null); // match id
+  const [editingMatch, setEditingMatch] = useState<any | null>(null); // match being edited
 
   // visitor stats state
   const [visitorCount, setVisitorCount] = useState<number | null>(null);
@@ -151,6 +152,13 @@ export default function AdminDashboard() {
   const shown    = filterDate === "all" ? fixtures : fixtures.filter((f: any) => f.date === filterDate);
   const done     = shown.filter((m: any) => m.status === "จบการแข่งขัน").length;
 
+  const allTeamsInDiv = useMemo(() => {
+    const grps: any[] = data?.groups?.[key] ?? [];
+    const teamSet = new Set<string>();
+    grps.forEach((g: any) => (g.teams ?? []).forEach((t: string) => teamSet.add(t)));
+    return Array.from(teamSet).sort();
+  }, [data, key]);
+
   // ── mutators ────────────────────────────────────────────────────────────────
   const patch = (id: number, fields: Record<string, any>) =>
     setData((prev: any) => {
@@ -160,6 +168,20 @@ export default function AdminDashboard() {
       if (i >= 0) Object.assign(arr[i], fields);
       return copy;
     });
+
+  const handleSaveMatchEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMatch) return;
+    patch(editingMatch.id, {
+      teamA: (editingMatch.teamA || "").trim(),
+      teamB: (editingMatch.teamB || "").trim(),
+      group: (editingMatch.group || "").trim(),
+      date: (editingMatch.date || "").trim(),
+      time: (editingMatch.time || "").trim(),
+    });
+    setEditingMatch(null);
+    showToast(`✅ แก้ไขคู่ที่ ${editingMatch.matchNo} เรียบร้อย (กด "บันทึก" เพื่อส่งขึ้น Cloud)`);
+  };
 
   const adjustScore = (id: number, field: "scoreA" | "scoreB", delta: number) => {
     const m = fixtures.find((x: any) => x.id === id);
@@ -458,6 +480,23 @@ export default function AdminDashboard() {
                     กลุ่ม {match.group}
                   </div>
                   <div style={{ fontSize: "0.68rem", color: "var(--text-secondary)", marginTop: "1px" }}>{match.time}</div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingMatch({ ...match })}
+                    style={{
+                      marginTop: "3px",
+                      padding: "2px 6px",
+                      borderRadius: "5px",
+                      fontSize: "0.65rem",
+                      fontWeight: 700,
+                      background: "rgba(2, 132, 199, 0.12)",
+                      color: "#0284C7",
+                      border: "1px solid rgba(2, 132, 199, 0.25)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    ✏️ แก้คู่
+                  </button>
                 </div>
 
                 {/* Team A */}
@@ -599,6 +638,184 @@ export default function AdminDashboard() {
           );
         })}
       </div>
+
+      {/* ── Edit Match Details Modal ── */}
+      {editingMatch && (
+        <div
+          onClick={() => setEditingMatch(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.75)",
+            backdropFilter: "blur(6px)",
+            zIndex: 10000,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem",
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: "var(--bg-secondary)",
+              borderRadius: "16px",
+              padding: "1.4rem 1.6rem",
+              width: "100%",
+              maxWidth: "480px",
+              border: "1.5px solid var(--border-color)",
+              boxShadow: "0 25px 50px -12px rgba(0,0,0,0.35)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.9rem",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 800, color: "var(--text-primary)" }}>
+                ✏️ แก้ไขคู่แข่งขัน (คู่ที่ {editingMatch.matchNo})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingMatch(null)}
+                style={{ fontSize: "1.2rem", color: "var(--text-secondary)", cursor: "pointer", background: "none", border: "none" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveMatchEdit} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+              {/* Group */}
+              <div>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-secondary)", marginBottom: "3px" }}>
+                  สาย / รอบการแข่งขัน
+                </label>
+                <input
+                  type="text"
+                  value={editingMatch.group ?? ""}
+                  onChange={e => setEditingMatch({ ...editingMatch, group: e.target.value })}
+                  placeholder="เช่น A, B, C, D, รอบ 8 ทีม, รอบรองชนะเลิศ"
+                  required
+                  style={{
+                    width: "100%", padding: "0.55rem 0.8rem", borderRadius: "8px",
+                    border: "1px solid var(--border-color)", background: "var(--bg-primary)",
+                    color: "var(--text-primary)", fontSize: "0.88rem", fontWeight: 600,
+                  }}
+                />
+              </div>
+
+              {/* Team A */}
+              <div>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-secondary)", marginBottom: "3px" }}>
+                  🔴 ทีม A
+                </label>
+                <input
+                  type="text"
+                  list="teams-list-admin"
+                  value={editingMatch.teamA ?? ""}
+                  onChange={e => setEditingMatch({ ...editingMatch, teamA: e.target.value })}
+                  placeholder="พิมพ์หรือเลือกชื่อทีม A"
+                  required
+                  style={{
+                    width: "100%", padding: "0.55rem 0.8rem", borderRadius: "8px",
+                    border: "1px solid var(--border-color)", background: "var(--bg-primary)",
+                    color: "var(--text-primary)", fontSize: "0.88rem", fontWeight: 700,
+                  }}
+                />
+              </div>
+
+              {/* Team B */}
+              <div>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-secondary)", marginBottom: "3px" }}>
+                  🔵 ทีม B
+                </label>
+                <input
+                  type="text"
+                  list="teams-list-admin"
+                  value={editingMatch.teamB ?? ""}
+                  onChange={e => setEditingMatch({ ...editingMatch, teamB: e.target.value })}
+                  placeholder="พิมพ์หรือเลือกชื่อทีม B"
+                  required
+                  style={{
+                    width: "100%", padding: "0.55rem 0.8rem", borderRadius: "8px",
+                    border: "1px solid var(--border-color)", background: "var(--bg-primary)",
+                    color: "var(--text-primary)", fontSize: "0.88rem", fontWeight: 700,
+                  }}
+                />
+              </div>
+
+              {/* Datalist */}
+              <datalist id="teams-list-admin">
+                {allTeamsInDiv.map((t: string) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+
+              {/* Date & Time */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-secondary)", marginBottom: "3px" }}>
+                    📅 วันที่แข่งขัน
+                  </label>
+                  <input
+                    type="text"
+                    value={editingMatch.date ?? ""}
+                    onChange={e => setEditingMatch({ ...editingMatch, date: e.target.value })}
+                    placeholder="เช่น 20 ส.ค. 69"
+                    required
+                    style={{
+                      width: "100%", padding: "0.55rem 0.8rem", borderRadius: "8px",
+                      border: "1px solid var(--border-color)", background: "var(--bg-primary)",
+                      color: "var(--text-primary)", fontSize: "0.85rem", fontWeight: 600,
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-secondary)", marginBottom: "3px" }}>
+                    ⏰ เวลาแข่งขัน
+                  </label>
+                  <input
+                    type="text"
+                    value={editingMatch.time ?? ""}
+                    onChange={e => setEditingMatch({ ...editingMatch, time: e.target.value })}
+                    placeholder="เช่น 09:00 น."
+                    required
+                    style={{
+                      width: "100%", padding: "0.55rem 0.8rem", borderRadius: "8px",
+                      border: "1px solid var(--border-color)", background: "var(--bg-primary)",
+                      color: "var(--text-primary)", fontSize: "0.85rem", fontWeight: 600,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Action buttons */}
+              <div style={{ display: "flex", gap: "0.6rem", marginTop: "0.5rem" }}>
+                <button
+                  type="button"
+                  onClick={() => setEditingMatch(null)}
+                  style={{
+                    flex: 1, padding: "0.6rem", borderRadius: "8px",
+                    border: "1px solid var(--border-color)", background: "transparent",
+                    color: "var(--text-secondary)", fontWeight: 700, cursor: "pointer",
+                  }}
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  style={{
+                    flex: 1, padding: "0.6rem", borderRadius: "8px",
+                    border: "none", background: "var(--accent-color)",
+                    color: "#000", fontWeight: 800, cursor: "pointer",
+                  }}
+                >
+                  💾 บันทึกการแก้ไข
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── Floating Save ── */}
       <div style={{ position: "fixed", bottom: "24px", right: "24px", zIndex: 999 }}>
