@@ -226,13 +226,6 @@ export default function AdminDashboard() {
     setSaving(true);
     const t = saveLocal(data);
     try {
-      if (!auth.currentUser) {
-        try {
-          await signInWithEmailAndPassword(auth, "admindpe2026@gmail.com", "dpe@2026");
-        } catch (authErr) {
-          console.warn("Auto sign-in during save:", authErr);
-        }
-      }
       await setDoc(doc(db, "tournaments", FS_DOC), {
         ...data,
         updatedAtISO: new Date().toISOString(),

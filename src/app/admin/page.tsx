@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 
-const ADMIN_PIN = "122112";
-
 export default function AdminLogin() {
-  const [mode, setMode] = useState<"email" | "pin">("email");
+  const [mode, setMode] = useState<"email" | "pin">("pin");
   const [pin, setPin] = useState("");
   const [email, setEmail] = useState("admindpe2026@gmail.com");
   const [password, setPassword] = useState("");
@@ -41,7 +39,7 @@ export default function AdminLogin() {
     }
   };
 
-  // ── PIN Logic ────────────────────────────────────────────────
+  // ── Secure Server-side PIN Logic (Zero Hardcoded PIN in Bundle) ─
   const handlePinPress = async (digit: string) => {
     if (pin.length >= 6 || loading) return;
     const newPin = pin + digit;
@@ -49,20 +47,26 @@ export default function AdminLogin() {
     setError("");
 
     if (newPin.length === 6) {
-      if (newPin === ADMIN_PIN) {
-        setLoading(true);
+      setLoading(true);
+      setError("");
+      try {
+        // Authenticate directly with Google Firebase Auth Server
+        await signInWithEmailAndPassword(auth, "admindpe2026@gmail.com", "dpe@" + newPin);
         sessionStorage.setItem("admin_pin_auth", "true");
-        try {
-          // Sign in to Firebase Auth in background so Firestore write rules pass
-          await signInWithEmailAndPassword(auth, "admindpe2026@gmail.com", "dpe@2026");
-        } catch (e) {
-          console.warn("PIN auth background sign-in warning:", e);
-        }
         router.push("/admin/dashboard");
-      } else {
+      } catch (err: any) {
         setShake(true);
         setTimeout(() => { setShake(false); setPin(""); }, 600);
-        setError("PIN ไม่ถูกต้อง");
+        const code = err?.code || "";
+        if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+          setError("PIN ไม่ถูกต้อง");
+        } else if (code === "auth/too-many-requests") {
+          setError("ลองผิดบ่อยเกินไป กรุณารอสักครู่");
+        } else {
+          setError("เกิดข้อผิดพลาดในการตรวจสอบ PIN");
+        }
+      } finally {
+        setLoading(false);
       }
     }
   };
