@@ -1,0 +1,413 @@
+:root {
+  /* Default Clean White Theme (ถ้วย ก Base) */
+  --bg-primary: #F4F6F8;
+  --bg-secondary: #FFFFFF;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --bg-glass-hover: rgba(27, 94, 32, 0.08);
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  
+  --palette-lightest: #E8F5E9;
+  --palette-light: #A5D6A7;
+  --palette-main: #2E7D32;
+  --palette-dark: #1B5E20;
+
+  --accent-color: #2E7D32;
+  --accent-hover: #1B5E20;
+
+  --danger-color: #DC2626;
+  --danger-hover: #B91C1C;
+  --border-color: #E2E8F0;
+  --border-glass: #E2E8F0;
+  
+  --font-mono: ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono",
+    "Roboto Mono", "Oxygen Mono", "Ubuntu Monospace", "Source Code Pro",
+    "Fira Mono", "Droid Sans Mono", "Courier New", monospace;
+}
+
+/* ถ้วย ก Theme (Clean White + Emerald Forest Accent) */
+[data-division="ก"] {
+  --bg-primary: #F4F6F8;
+  --bg-secondary: #FFFFFF;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --bg-glass-hover: rgba(27, 94, 32, 0.08);
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  --palette-lightest: #E8F5E9;
+  --palette-light: #A5D6A7;
+  --palette-main: #2E7D32;
+  --palette-dark: #1B5E20;
+  --accent-color: #2E7D32;
+  --accent-hover: #1B5E20;
+  --border-color: #E2E8F0;
+  --border-glass: #E2E8F0;
+}
+
+/* ถ้วย ข Theme (Clean White + Berry Wine Accent) */
+[data-division="ข"] {
+  --bg-primary: #FAF5F7;
+  --bg-secondary: #FFFFFF;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --bg-glass-hover: rgba(207, 65, 115, 0.08);
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  --palette-lightest: #FDF2F4;
+  --palette-light: #F39399;
+  --palette-main: #CF4173;
+  --palette-dark: #5D3140;
+  --accent-color: #CF4173;
+  --accent-hover: #5D3140;
+  --border-color: #F0E1E7;
+  --border-glass: #F0E1E7;
+}
+
+/* Age Group Theme Overrides (Optional tinting) */
+[data-age="U14"] { --age-tint: #ff0055; }
+[data-age="U16"] { --age-tint: #0088ff; }
+[data-age="U18"] { --age-tint: #8800ff; }
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+/* ── Mobile base adjustments ── */
+@media (max-width: 640px) {
+  html, body { font-size: 14px; }
+  .container { padding: 0 0.75rem; }
+  main { padding: 1rem 0; }
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Utilities */
+.glass-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-glass);
+  border-radius: 16px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+  transition: all 0.3s;
+}
+
+[data-theme="dark"] .glass-panel {
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Interactive Micro-animations & Eye-Friendly Transitions */
+.hover-scale {
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.22s ease;
+}
+.hover-scale:hover {
+  transform: translateY(-2.5px);
+  box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.08), 0 4px 8px -2px rgba(0, 0, 0, 0.04) !important;
+}
+.hover-scale:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.hover-glow {
+  transition: box-shadow 0.3s ease, transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.25s ease;
+}
+.hover-glow:hover {
+  box-shadow: 0 12px 28px rgba(245, 158, 11, 0.25) !important;
+  transform: translateY(-3px) scale(1.015);
+}
+
+.table-row-interactive {
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+.table-row-interactive:hover {
+  background-color: rgba(46, 125, 50, 0.05) !important;
+  transform: translateX(4px);
+}
+[data-division="ข"] .table-row-interactive:hover {
+  background-color: rgba(207, 65, 115, 0.05) !important;
+}
+
+.list-item-interactive {
+  transition: transform 0.2s ease, border-left-color 0.2s ease, background-color 0.2s ease;
+}
+.list-item-interactive:hover {
+  transform: translateX(6px);
+  border-left-color: var(--accent-color) !important;
+  background-color: rgba(0, 0, 0, 0.02) !important;
+}
+
+.bracket-match-interactive {
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.bracket-match-interactive:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.09) !important;
+}
+
+/* Pulsing Badge for Live Matches & Status */
+@keyframes pulseLive {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.65;
+  }
+}
+
+.pulse-live {
+  display: inline-block;
+  animation: pulseLive 1.8s infinite ease-in-out;
+}
+
+/* Sleek Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.3);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.5);
+}
+
+.text-gradient {
+  background: linear-gradient(90deg, var(--accent-color), var(--age-tint, var(--accent-color)));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Layout */
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+main {
+  flex: 1;
+  padding: 2rem 0;
+}
+
+/* Footer */
+.site-footer {
+  margin-top: auto;
+  padding: 2rem 0;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  text-align: center;
+  transition: all 0.3s;
+}
+
+.site-footer p {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+.site-footer .credits {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Aspect Ratio Controller */
+html[data-aspect-ratio="16:9"] body,
+html[data-aspect-ratio="21:9"] body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #000;
+}
+
+html[data-aspect-ratio="16:9"] .screen-wrapper,
+html[data-aspect-ratio="21:9"] .screen-wrapper {
+  background-color: var(--bg-primary);
+  width: 100vw;
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 0 50px rgba(0,0,0,0.5);
+}
+
+html[data-aspect-ratio="16:9"] .screen-wrapper {
+  aspect-ratio: 16 / 9;
+  max-height: 100vh;
+  max-width: calc(100vh * (16 / 9));
+}
+
+html[data-aspect-ratio="21:9"] .screen-wrapper {
+  aspect-ratio: 21 / 9;
+  max-height: 100vh;
+  max-width: calc(100vh * (21 / 9));
+}
+
+/* Backgrounds and Patterns */
+.screen-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  position: relative;
+  transition: background 0.5s ease-in-out;
+}
+
+/* ── ถ้วย ก Background: Clean Emerald Gradient (ไม่ลายตา) ── */
+[data-division="ก"] .screen-wrapper {
+  background:
+    radial-gradient(ellipse 80% 40% at 10% 10%, rgba(46,125,50,0.10) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 90% 90%, rgba(27,94,32,0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 100% 35% at 50% 0%,  rgba(165,214,167,0.18) 0%, transparent 65%),
+    linear-gradient(175deg, #F2FAF3 0%, #FAFFFE 40%, #F5FBF6 70%, #EEF8F0 100%);
+  background-attachment: fixed;
+}
+
+/* ลบลาย ::after ออก — ใช้ glow จุดเดียวแทน */
+[data-division="ก"] .screen-wrapper::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 55% 30% at 50% 100%, rgba(46,125,50,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 30% 25% at 0%   50%, rgba(46,125,50,0.05) 0%, transparent 60%);
+}
+
+/* ── ถ้วย ข Background: Clean Berry Gradient ── */
+[data-division="ข"] .screen-wrapper {
+  background:
+    radial-gradient(ellipse 80% 40% at 90% 10%, rgba(207,65,115,0.10) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 10% 90%, rgba(93,49,64,0.08)  0%, transparent 60%),
+    radial-gradient(ellipse 100% 35% at 50% 0%,  rgba(243,147,153,0.18) 0%, transparent 65%),
+    linear-gradient(175deg, #FDF5F8 0%, #FFFAFE 40%, #FBF4F7 70%, #F7EBF2 100%);
+  background-attachment: fixed;
+}
+
+[data-division="ข"] .screen-wrapper::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 55% 30% at 50% 100%, rgba(207,65,115,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 30% 25% at 100%  50%, rgba(207,65,115,0.05) 0%, transparent 60%);
+}
+
+.header-pattern {
+  position: relative;
+  background: linear-gradient(90deg, rgba(27,94,32,0.25) 0%, rgba(165,214,167,0.3) 20%, rgba(240,249,240,0.7) 40%, #FFFFFF 50%, rgba(240,249,240,0.7) 60%, rgba(165,214,167,0.3) 80%, rgba(27,94,32,0.25) 100%);
+  border-bottom: 1.5px solid var(--border-color);
+  overflow: hidden;
+  transition: background 0.4s ease, border-color 0.4s ease;
+}
+[data-division="ก"] .header-pattern {
+  background: linear-gradient(90deg, rgba(27,94,32,0.28) 0%, rgba(165,214,167,0.35) 20%, rgba(240,249,240,0.75) 40%, #FFFFFF 50%, rgba(240,249,240,0.75) 60%, rgba(165,214,167,0.35) 80%, rgba(27,94,32,0.28) 100%);
+}
+[data-division="ข"] .header-pattern {
+  background: linear-gradient(90deg, rgba(93,49,64,0.28) 0%, rgba(207,65,115,0.35) 20%, rgba(250,235,242,0.75) 40%, #FFFFFF 50%, rgba(250,235,242,0.75) 60%, rgba(207,65,115,0.35) 80%, rgba(93,49,64,0.28) 100%);
+}
+
+/* Logo Animation */
+.logo-anim {
+  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), filter 0.4s;
+}
+.logo-anim:hover {
+  transform: scale(1.1) rotate(-5deg);
+  filter: drop-shadow(0 0 10px rgba(0, 255, 136, 0.5));
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   Responsive Improvements
+───────────────────────────────────────────────────────────────── */
+
+/* PC: widen container slightly */
+@media (min-width: 1400px) {
+  .container { max-width: 1320px; }
+}
+
+/* Tablet */
+@media (max-width: 900px) {
+  .glass-panel { padding: 1rem; border-radius: 12px; }
+}
+
+/* Mobile */
+@media (max-width: 640px) {
+  .glass-panel { padding: 0.75rem; border-radius: 10px; }
+
+  /* Header: logo smaller */
+  .logo-anim { height: 52px !important; }
+
+  /* Footer: stack vertically */
+  .site-footer .container {
+    flex-direction: column !important;
+    gap: 0.25rem;
+    text-align: center;
+  }
+
+  /* Prevent table overflow */
+  table { font-size: 0.75rem; }
+  th, td { padding: 0.35rem 0.4rem !important; }
+
+  /* Tab buttons: wrap */
+  .tab-bar {
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  /* Match cards: single column */
+  .match-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Score input smaller on mobile */
+  input[type=number] {
+    width: 38px !important;
+    height: 32px !important;
+    font-size: 1rem !important;
+  }
+}
+
