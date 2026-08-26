@@ -57,7 +57,9 @@ async function audit() {
   total++;
   console.log("\n🧪 Test 3: Admin Firebase Authentication...");
   try {
-    const cred = await signInWithEmailAndPassword(auth, "admindpe2026@gmail.com", "dpe@2026");
+    const ADMIN_EMAIL = "admindpe2026@gmail.com";
+    const ADMIN_PASS = "dpe@122112";
+    const cred = await signInWithEmailAndPassword(auth, ADMIN_EMAIL, ADMIN_PASS);
     console.log(`   ✅ PASSED: Admin authenticated (UID: ${cred.user.uid}).`);
     passed++;
   } catch (e) {
