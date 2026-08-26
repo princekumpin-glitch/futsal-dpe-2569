@@ -551,6 +551,17 @@ export default function Home() {
   // Dynamic Standings Calculation based on official group teams and match results
   const calculatedGroups = useMemo(() => {
     return currentGroupsConfig.map(group => {
+      // 1. Check for custom manual standings override from Admin
+      const overrideTable = tournamentData?.standingsOverrides?.[currentKey]?.[group.name];
+      if (overrideTable && Array.isArray(overrideTable) && overrideTable.length > 0) {
+        return {
+          name: group.name,
+          teams: overrideTable,
+          isOverridden: true,
+        };
+      }
+
+      // 2. Dynamic calculation from match fixtures
       const teamsStats = group.teams.map((teamName: string) => {
         let played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0;
 
@@ -562,7 +573,8 @@ export default function Home() {
 
           const isPlayedMatch = match.status === "จบการแข่งขัน" ||
                                 match.status === "finished" ||
-                                (match.scoreA !== undefined && match.scoreA !== null && match.scoreA !== "" && match.scoreB !== undefined && match.scoreB !== null && match.scoreB !== "" && match.status !== "ยังไม่แข่งขัน") ||
+                                match.status === "ชนะบาย" ||
+                                (match.scoreA !== undefined && match.scoreA !== null && match.scoreA !== "" && match.scoreB !== undefined && match.scoreB !== null && match.scoreB !== "" && match.status !== "ยังไม่แข่งขัน" && match.status !== "เลื่อนการแข่งขัน" && match.status !== "ยกเลิกการแข่งขัน") ||
                                 (Number(match.scoreA) > 0 || Number(match.scoreB) > 0);
           if (!isPlayedMatch) return;
           if (match.teamA === teamName || match.teamB === teamName) {
@@ -606,7 +618,7 @@ export default function Home() {
         teams: teamsStats,
       };
     });
-  }, [currentGroupsConfig, currentFixtures]);
+  }, [currentGroupsConfig, currentFixtures, tournamentData, currentKey]);
 
   // Overall Stats
   const allTeamsFlat = useMemo(() => calculatedGroups.flatMap(g => g.teams), [calculatedGroups]);
@@ -1172,9 +1184,9 @@ export default function Home() {
                           gap: "0.6rem",
                         }}
                       >
-                        {/* Time & Group */}
-                        <div style={{ width: "90px", display: "flex", flexDirection: "column" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
+                        {/* Time, Group & Venue */}
+                        <div style={{ width: "100px", display: "flex", flexDirection: "column" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", flexWrap: "wrap" }}>
                             <span style={{ fontSize: "0.65rem", background: "#F1F5F9", padding: "0.02rem 0.25rem", borderRadius: "3px", color: "#475569", fontWeight: "bold" }}>
                               #{match.matchNo || match.id}
                             </span>
@@ -1187,6 +1199,11 @@ export default function Home() {
                           <div style={{ fontSize: "0.85rem", fontWeight: "900", color: "#0F172A" }}>
                             {match.time}
                           </div>
+                          {match.venue && (
+                            <div style={{ fontSize: "0.64rem", color: "#64748B", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "95px" }}>
+                              📍 {match.venue}
+                            </div>
+                          )}
                         </div>
 
                         {/* Middle: Teams & Scores */}
@@ -1205,12 +1222,20 @@ export default function Home() {
                               fontSize: isPlayed ? "0.98rem" : "0.75rem",
                               fontWeight: "900",
                               color: isLive ? "#DC2626" : isPlayed ? palette.dark : "#64748B",
-                              minWidth: "58px",
+                              minWidth: "62px",
                               textAlign: "center",
                               border: isLive ? "1px solid #F87171" : `1px solid ${palette.border}`,
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: "center",
                             }}
                           >
-                            {isPlayed ? `${match.scoreA ?? 0} - ${match.scoreB ?? 0}` : "VS"}
+                            <span>{isPlayed ? `${match.scoreA ?? 0} - ${match.scoreB ?? 0}` : "VS"}</span>
+                            {match.penaltyA !== undefined && match.penaltyA !== null && match.penaltyA !== "" && match.penaltyB !== undefined && match.penaltyB !== null && match.penaltyB !== "" && (
+                              <span style={{ fontSize: "0.62rem", color: "#D97706", fontWeight: "800", marginTop: "1px" }}>
+                                (จุดโทษ {match.penaltyA}-{match.penaltyB})
+                              </span>
+                            )}
                           </div>
 
                           {/* Team B */}
@@ -1220,24 +1245,36 @@ export default function Home() {
                         </div>
 
                         {/* Right: Status Pill */}
-                        <div style={{ width: "80px", textAlign: "right" }}>
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "0.2rem",
-                              fontSize: "0.68rem",
-                              fontWeight: "bold",
-                              padding: "0.12rem 0.4rem",
-                              borderRadius: "4px",
-                              background: isLive ? "#FEE2E2" : isPlayed ? palette.bgHeader : "#F1F5F9",
-                              color: isLive ? "#DC2626" : isPlayed ? palette.dark : "#64748B",
-                              border: `1px solid ${isLive ? "#FCA5A5" : palette.border}`,
-                            }}
-                          >
-                            {isLive && <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#DC2626", animation: "pulse 1.5s infinite" }} />}
-                            {match.status}
-                          </span>
+                        <div style={{ width: "85px", textAlign: "right" }}>
+                          {(() => {
+                            const isPostponed = match.status === "เลื่อนการแข่งขัน";
+                            const isCancelled = match.status === "ยกเลิกการแข่งขัน";
+                            const isWalkover  = match.status === "ชนะบาย";
+                            const isHT        = match.status === "พักครึ่ง";
+                            const bg = isLive ? "#FEE2E2" : isHT ? "#FEF3C7" : isPostponed ? "#FEF3C7" : isCancelled ? "#FEE2E2" : isWalkover ? "#E0E7FF" : isPlayed ? palette.bgHeader : "#F1F5F9";
+                            const fg = isLive ? "#DC2626" : isHT ? "#B45309" : isPostponed ? "#D97706" : isCancelled ? "#DC2626" : isWalkover ? "#4338CA" : isPlayed ? palette.dark : "#64748B";
+                            const borderCol = isLive ? "#F87171" : isHT ? "#FCD34D" : isPostponed ? "#FCD34D" : isCancelled ? "#FCA5A5" : isWalkover ? "#A5B4FC" : palette.border;
+
+                            return (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "0.2rem",
+                                  fontSize: "0.68rem",
+                                  fontWeight: "bold",
+                                  padding: "0.12rem 0.4rem",
+                                  borderRadius: "4px",
+                                  background: bg,
+                                  color: fg,
+                                  border: `1px solid ${borderCol}`,
+                                }}
+                              >
+                                {isLive && <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#DC2626", animation: "pulse 1.5s infinite" }} />}
+                                {match.status}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
 
