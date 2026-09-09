@@ -93,6 +93,77 @@ const LOCAL_STORAGE_KEY = "futsal_tournament_data_draft_v5";
 const LOCAL_STORAGE_TIME_KEY = "futsal_tournament_last_saved_v5";
 const FIRESTORE_DOC_PATH = "futsal_tournament_2569";
 
+// 🏆 Helper function to dynamically resolve Knockout teams from group rankings and match winners
+function resolveKnockoutFixtures(fixtures: any[], calculatedGroups: any[]) {
+  if (!fixtures || !Array.isArray(fixtures)) return [];
+  const groupRankings: Record<string, string[]> = {};
+
+  if (Array.isArray(calculatedGroups)) {
+    calculatedGroups.forEach(grp => {
+      if (grp.teams && Array.isArray(grp.teams)) {
+        groupRankings[grp.name] = grp.teams.map((t: any) => t.name);
+      }
+    });
+  }
+
+  const resolved = fixtures.map(f => ({ ...f }));
+  const matchMap = new Map<number, any>();
+  resolved.forEach(m => matchMap.set(m.matchNo, m));
+
+  const resolveTeamName = (teamName: string) => {
+    if (!teamName || typeof teamName !== "string") return teamName;
+    const trimmed = teamName.trim();
+
+    // Check group rank: e.g. "ที่ 1 สาย D", "ที่ 2 สาย A"
+    const grpMatch = trimmed.match(/(?:ที่|อันดับ)?\s*([1-4])\s*(?:สาย|กลุ่ม)\s*([A-Z])/i);
+    if (grpMatch) {
+      const rankIdx = parseInt(grpMatch[1], 10) - 1;
+      const grpLetter = grpMatch[2].toUpperCase();
+      if (groupRankings[grpLetter] && groupRankings[grpLetter][rankIdx]) {
+        return groupRankings[grpLetter][rankIdx];
+      }
+      return teamName;
+    }
+
+    // Check match winner: e.g. "ผู้ชนะคู่ที่ 25", "ทีมชนะคู่ที่ 31"
+    const winMatch = trimmed.match(/(?:ผู้ชนะ|ทีมชนะ|ชนะ)\s*(?:คู่ที่|นัดที่)?\s*(\d+)/);
+    if (winMatch) {
+      const targetNo = parseInt(winMatch[1], 10);
+      const target = matchMap.get(targetNo);
+      if (target) {
+        const isPlayed = target.status === "จบการแข่งขัน" || target.status === "finished" || target.status === "ชนะบาย" ||
+          (target.scoreA !== "" && target.scoreA !== undefined && target.scoreA !== null &&
+           target.scoreB !== "" && target.scoreB !== undefined && target.scoreB !== null && target.status !== "ยังไม่แข่งขัน");
+
+        if (isPlayed) {
+          const sA = Number(target.scoreA || 0);
+          const sB = Number(target.scoreB || 0);
+          const pA = target.penaltyA !== "" && target.penaltyA !== undefined && target.penaltyA !== null ? Number(target.penaltyA) : null;
+          const pB = target.penaltyB !== "" && target.penaltyB !== undefined && target.penaltyB !== null ? Number(target.penaltyB) : null;
+
+          if (pA !== null && pB !== null && pA !== pB) {
+            return pA > pB ? target.teamA : target.teamB;
+          }
+          if (sA > sB) return target.teamA;
+          if (sB > sA) return target.teamB;
+        }
+      }
+      return teamName;
+    }
+
+    return teamName;
+  };
+
+  for (let pass = 0; pass < 3; pass++) {
+    resolved.forEach(m => {
+      m.teamA = resolveTeamName(m.teamA);
+      m.teamB = resolveTeamName(m.teamB);
+    });
+  }
+
+  return resolved;
+}
+
 export default function Home() {
   const [division, setDivision] = useState<"ก" | "ข">("ก");
   const [ageGroup, setAgeGroup] = useState<"U14" | "U16" | "U18">("U18");
@@ -395,159 +466,6 @@ export default function Home() {
   const currentFixtures: any[] = tournamentData.fixtures[currentKey] || [];
   const currentGroupsConfig: any[] = tournamentData.groups[currentKey] || [];
 
-  // Available Dates for Day-by-Day View
-  const availableDates = useMemo(() => {
-    const dates = Array.from(new Set(currentFixtures.map(f => f.date))).filter(Boolean);
-    return dates;
-  }, [currentFixtures]);
-
-  const [selectedDateIndex, setSelectedDateIndex] = useState(0);
-  const [showAllDates, setShowAllDates] = useState(false);
-
-  // Keep date index within bounds when division/age changes
-  useEffect(() => {
-    setSelectedDateIndex(0);
-  }, [division, ageGroup]);
-
-  // Sync Division and Age Group attributes
-  useEffect(() => {
-    document.documentElement.setAttribute("data-division", division);
-    document.documentElement.setAttribute("data-age", ageGroup);
-  }, [division, ageGroup]);
-
-  const selectedDate = availableDates[selectedDateIndex] || availableDates[0] || "";
-
-  // Filter matches for the selected date (or all if toggled)
-  const displayMatches = useMemo(() => {
-    if (showAllDates) return currentFixtures;
-    return currentFixtures.filter(f => f.date === selectedDate);
-  }, [currentFixtures, selectedDate, showAllDates]);
-
-  // Jump to "Today" handler
-  const handleJumpToToday = () => {
-    setShowAllDates(false);
-    const today = new Date();
-    const monthNames = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-    const dayStr = `${today.getDate()} ${monthNames[today.getMonth()]} 69`;
-    const foundIdx = availableDates.findIndex(d => d.includes(dayStr) || d.includes(`${today.getDate()} ${monthNames[today.getMonth()]}`));
-    if (foundIdx >= 0) {
-      setSelectedDateIndex(foundIdx);
-    } else {
-      setSelectedDateIndex(0);
-    }
-  };
-
-  // Modal State
-  const [selectedMatch, setSelectedMatch] = useState<any>(null);
-
-  // All unique team names for Admin dropdown
-  const allKnownTeams = useMemo(() => {
-    const teams = new Set<string>();
-    currentGroupsConfig.forEach(g => g.teams.forEach((t: string) => teams.add(t)));
-    currentFixtures.forEach(f => {
-      if (f.teamA) teams.add(f.teamA);
-      if (f.teamB) teams.add(f.teamB);
-    });
-    return Array.from(teams).sort();
-  }, [currentGroupsConfig, currentFixtures]);
-
-  // =========================================================================
-  // CANVA-STYLE PATTERN GRAPHIC STUDIO (Auto-Proportion & Editable Match List)
-  // =========================================================================
-  const [isGraphicStudioOpen, setIsGraphicStudioOpen] = useState(false);
-  const [studioActiveTab, setStudioActiveTab] = useState<"pattern" | "editor" | "template" | "text">("pattern");
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("official-white");
-  const [posterAspect, setPosterAspect] = useState<"portrait" | "landscape" | "story">("portrait");
-  
-  // Match Pattern Count (1, 2, 4, 6, 8 คู่)
-  const [patternMatchCount, setPatternMatchCount] = useState<number>(6);
-
-  // Custom Typography & Content
-  const [infoTitle, setInfoTitle] = useState("ผลการแข่งขันและโปรแกรมฟุตซอล");
-  const [infoSubtitle, setInfoSubtitle] = useState("กีฬาระหว่างโรงเรียน กรมพลศึกษา ประจำปีการศึกษา 2569");
-  const [infoVenue, setInfoVenue] = useState("ณ อาคารกีฬานิมิบุตร สนามกีฬาแห่งชาติ");
-  const [infoCustomDate, setInfoCustomDate] = useState("");
-  const [infoBadge, setInfoBadge] = useState("MATCHDAY REPORT");
-  const [infoFooter, setInfoFooter] = useState("กรมพลศึกษา กระทรวงการท่องเที่ยวและกีฬา (DPE) • Futsal DPE Report 2569");
-
-  // Editable Studio Match Slots
-  const [customStudioMatches, setCustomStudioMatches] = useState<any[]>([]);
-
-  // Initialize or re-sync Studio Matches from Current Date Fixtures
-  const syncMatchesFromSchedule = useCallback(() => {
-    const sourceMatches = displayMatches.length > 0 ? displayMatches : currentFixtures.slice(0, 8);
-    const slots = [];
-    for (let i = 0; i < 8; i++) {
-      if (sourceMatches[i]) {
-        slots.push({
-          id: sourceMatches[i].id || i + 1,
-          matchNo: sourceMatches[i].matchNo || i + 1,
-          teamA: sourceMatches[i].teamA || "ทีม A",
-          scoreA: sourceMatches[i].scoreA ?? 0,
-          scoreB: sourceMatches[i].scoreB ?? 0,
-          teamB: sourceMatches[i].teamB || "ทีม B",
-          time: sourceMatches[i].time || "10:00",
-          group: sourceMatches[i].group || "A",
-          status: sourceMatches[i].status || "ยังไม่แข่งขัน",
-        });
-      } else {
-        slots.push({
-          id: i + 1,
-          matchNo: i + 1,
-          teamA: allKnownTeams[i % allKnownTeams.length] || `โรงเรียนตัวอย่าง ${i + 1}`,
-          scoreA: 0,
-          scoreB: 0,
-          teamB: allKnownTeams[(i + 4) % allKnownTeams.length] || `โรงเรียนตัวอย่าง ${i + 2}`,
-          time: `${9 + i}:00`,
-          group: String.fromCharCode(65 + (i % 4)),
-          status: "ยังไม่แข่งขัน",
-        });
-      }
-    }
-    setCustomStudioMatches(slots);
-    setInfoCustomDate(selectedDate);
-    setPatternMatchCount(Math.min(8, Math.max(1, sourceMatches.length || 6)));
-  }, [displayMatches, currentFixtures, selectedDate, allKnownTeams]);
-
-  // Sync on open
-  useEffect(() => {
-    if (isGraphicStudioOpen && customStudioMatches.length === 0) {
-      syncMatchesFromSchedule();
-    }
-  }, [isGraphicStudioOpen, syncMatchesFromSchedule, customStudioMatches.length]);
-
-  // Update specific field in studio match
-  const updateStudioMatchField = (index: number, field: string, value: any) => {
-    setCustomStudioMatches(prev => {
-      const copy = [...prev];
-      if (copy[index]) {
-        copy[index] = { ...copy[index], [field]: value };
-      }
-      return copy;
-    });
-  };
-
-  // Adjust score in studio match
-  const adjustStudioMatchScore = (index: number, teamField: "scoreA" | "scoreB", delta: number) => {
-    setCustomStudioMatches(prev => {
-      const copy = [...prev];
-      if (copy[index]) {
-        const cur = Number(copy[index][teamField]) || 0;
-        copy[index] = { ...copy[index], [teamField]: Math.max(0, cur + delta) };
-      }
-      return copy;
-    });
-  };
-
-  // Current Template Style Object
-  const currentTemplate = useMemo(() => {
-    return STUDIO_TEMPLATES.find(t => t.id === selectedTemplateId) || STUDIO_TEMPLATES[0];
-  }, [selectedTemplateId]);
-
-  // Download Canvas Refs
-  const canvaLivePosterRef = useRef<HTMLDivElement>(null);
-  const tablePosterRef = useRef<HTMLDivElement>(null);
-
   // Dynamic Standings Calculation based on official group teams and match results
   const calculatedGroups = useMemo(() => {
     return currentGroupsConfig.map(group => {
@@ -619,6 +537,165 @@ export default function Home() {
       };
     });
   }, [currentGroupsConfig, currentFixtures, tournamentData, currentKey]);
+
+  // 🏆 Dynamically resolve Knockout teams (Quarter Finals, Semi Finals, Final) from group standings and winners
+  const resolvedFixtures = useMemo(() => {
+    return resolveKnockoutFixtures(currentFixtures, calculatedGroups);
+  }, [currentFixtures, calculatedGroups]);
+
+  // Available Dates for Day-by-Day View
+  const availableDates = useMemo(() => {
+    const dates = Array.from(new Set(resolvedFixtures.map(f => f.date))).filter(Boolean);
+    return dates;
+  }, [resolvedFixtures]);
+
+  const [selectedDateIndex, setSelectedDateIndex] = useState(0);
+  const [showAllDates, setShowAllDates] = useState(false);
+
+  // Keep date index within bounds when division/age changes
+  useEffect(() => {
+    setSelectedDateIndex(0);
+  }, [division, ageGroup]);
+
+  // Sync Division and Age Group attributes
+  useEffect(() => {
+    document.documentElement.setAttribute("data-division", division);
+    document.documentElement.setAttribute("data-age", ageGroup);
+  }, [division, ageGroup]);
+
+  const selectedDate = availableDates[selectedDateIndex] || availableDates[0] || "";
+
+  // Filter matches for the selected date (or all if toggled)
+  const displayMatches = useMemo(() => {
+    if (showAllDates) return resolvedFixtures;
+    return resolvedFixtures.filter(f => f.date === selectedDate);
+  }, [resolvedFixtures, selectedDate, showAllDates]);
+
+  // Jump to "Today" handler
+  const handleJumpToToday = () => {
+    setShowAllDates(false);
+    const today = new Date();
+    const monthNames = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+    const dayStr = `${today.getDate()} ${monthNames[today.getMonth()]} 69`;
+    const foundIdx = availableDates.findIndex(d => d.includes(dayStr) || d.includes(`${today.getDate()} ${monthNames[today.getMonth()]}`));
+    if (foundIdx >= 0) {
+      setSelectedDateIndex(foundIdx);
+    } else {
+      setSelectedDateIndex(0);
+    }
+  };
+
+  // Modal State
+  const [selectedMatch, setSelectedMatch] = useState<any>(null);
+
+  // All unique team names for Admin dropdown
+  const allKnownTeams = useMemo(() => {
+    const teams = new Set<string>();
+    currentGroupsConfig.forEach(g => g.teams.forEach((t: string) => teams.add(t)));
+    resolvedFixtures.forEach(f => {
+      if (f.teamA) teams.add(f.teamA);
+      if (f.teamB) teams.add(f.teamB);
+    });
+    return Array.from(teams).sort();
+  }, [currentGroupsConfig, resolvedFixtures]);
+
+  // =========================================================================
+  // CANVA-STYLE PATTERN GRAPHIC STUDIO (Auto-Proportion & Editable Match List)
+  // =========================================================================
+  const [isGraphicStudioOpen, setIsGraphicStudioOpen] = useState(false);
+  const [studioActiveTab, setStudioActiveTab] = useState<"pattern" | "editor" | "template" | "text">("pattern");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("clean-corporate");
+  const [posterAspect, setPosterAspect] = useState<"portrait" | "landscape" | "story">("portrait");
+  
+  // Match Pattern Count (1, 2, 4, 6, 8 คู่)
+  const [patternMatchCount, setPatternMatchCount] = useState<number>(4);
+
+  // Custom Typography & Content
+  const [infoTitle, setInfoTitle] = useState("ผลการแข่งขันและโปรแกรมฟุตซอล");
+  const [infoSubtitle, setInfoSubtitle] = useState("กีฬาระหว่างโรงเรียน กรมพลศึกษา ประจำปีการศึกษา 2569");
+  const [infoVenue, setInfoVenue] = useState("ณ อาคารกีฬานิมิบุตร สนามกีฬาแห่งชาติ");
+  const [infoCustomDate, setInfoCustomDate] = useState("");
+  const [infoBadge, setInfoBadge] = useState("MATCHDAY REPORT");
+  const [infoFooter, setInfoFooter] = useState("กรมพลศึกษา กระทรวงการท่องเที่ยวและกีฬา (DPE) • Futsal DPE Report 2569");
+
+  // Editable Studio Match Slots
+  const [customStudioMatches, setCustomStudioMatches] = useState<any[]>([]);
+
+  // Initialize or re-sync Studio Matches from Current Date Fixtures
+  const syncMatchesFromSchedule = useCallback(() => {
+    const sourceMatches = displayMatches.length > 0 ? displayMatches : resolvedFixtures.slice(0, 8);
+    const slots = [];
+    for (let i = 0; i < 8; i++) {
+      if (sourceMatches[i]) {
+        slots.push({
+          id: sourceMatches[i].id || i + 1,
+          matchNo: sourceMatches[i].matchNo || i + 1,
+          teamA: sourceMatches[i].teamA || "ทีม A",
+          scoreA: sourceMatches[i].scoreA ?? 0,
+          scoreB: sourceMatches[i].scoreB ?? 0,
+          teamB: sourceMatches[i].teamB || "ทีม B",
+          time: sourceMatches[i].time || "10:00",
+          group: sourceMatches[i].group || "A",
+          status: sourceMatches[i].status || "ยังไม่แข่งขัน",
+        });
+      } else {
+        slots.push({
+          id: i + 1,
+          matchNo: i + 1,
+          teamA: allKnownTeams[i % allKnownTeams.length] || `โรงเรียนตัวอย่าง ${i + 1}`,
+          scoreA: 0,
+          scoreB: 0,
+          teamB: allKnownTeams[(i + 4) % allKnownTeams.length] || `โรงเรียนตัวอย่าง ${i + 2}`,
+          time: `${9 + i}:00`,
+          group: String.fromCharCode(65 + (i % 4)),
+          status: "ยังไม่แข่งขัน",
+        });
+      }
+    }
+    setCustomStudioMatches(slots);
+    setInfoCustomDate(selectedDate);
+    setPatternMatchCount(Math.min(8, Math.max(1, sourceMatches.length || 6)));
+  }, [displayMatches, resolvedFixtures, selectedDate, allKnownTeams]);
+
+  // Sync on open
+  useEffect(() => {
+    if (isGraphicStudioOpen && customStudioMatches.length === 0) {
+      syncMatchesFromSchedule();
+    }
+  }, [isGraphicStudioOpen, syncMatchesFromSchedule, customStudioMatches.length]);
+
+  // Update specific field in studio match
+  const updateStudioMatchField = (index: number, field: string, value: any) => {
+    setCustomStudioMatches(prev => {
+      const copy = [...prev];
+      if (copy[index]) {
+        copy[index] = { ...copy[index], [field]: value };
+      }
+      return copy;
+    });
+  };
+
+  // Adjust score in studio match
+  const adjustStudioMatchScore = (index: number, teamField: "scoreA" | "scoreB", delta: number) => {
+    setCustomStudioMatches(prev => {
+      const copy = [...prev];
+      if (copy[index]) {
+        const cur = Number(copy[index][teamField]) || 0;
+        copy[index] = { ...copy[index], [teamField]: Math.max(0, cur + delta) };
+      }
+      return copy;
+    });
+  };
+
+  // Current Template Style Object
+  const currentTemplate = useMemo(() => {
+    return STUDIO_TEMPLATES.find(t => t.id === selectedTemplateId) || STUDIO_TEMPLATES[0];
+  }, [selectedTemplateId]);
+
+  // Download Canvas Refs
+  const canvaLivePosterRef = useRef<HTMLDivElement>(null);
+  const tablePosterRef = useRef<HTMLDivElement>(null);
+
 
   // Overall Stats
   const allTeamsFlat = useMemo(() => calculatedGroups.flatMap(g => g.teams), [calculatedGroups]);
@@ -1616,7 +1693,7 @@ export default function Home() {
         {/* ======================================================== */}
         {activeTab === "knockout" && (() => {
           // Extract Knockout fixtures for current tournament
-          const koFixtures = currentFixtures.filter(
+          const koFixtures = resolvedFixtures.filter(
             (m: any) => m.group && (m.group.includes("รอบ") || m.group.includes("ชิง") || (m.matchNo >= (division === "ก" ? 25 : 31)))
           );
 

@@ -60,6 +60,113 @@ const MATCH_STATUSES = [
   "ชนะบาย",
 ];
 
+// 🏆 Helper function to dynamically resolve Knockout teams from group rankings and match winners
+function resolveKnockoutFixtures(fixtures: any[], groups: any[], standingsOverrides?: Record<string, any[]>) {
+  if (!fixtures || !Array.isArray(fixtures)) return [];
+  const groupRankings: Record<string, string[]> = {};
+
+  (groups || []).forEach(grp => {
+    if (standingsOverrides?.[grp.name] && Array.isArray(standingsOverrides[grp.name])) {
+      groupRankings[grp.name] = standingsOverrides[grp.name].map(t => t.name);
+      return;
+    }
+
+    const teamsStats = (grp.teams || []).map((teamName: string) => {
+      let played = 0, won = 0, drawn = 0, lost = 0, gf = 0, ga = 0;
+      fixtures.forEach(match => {
+        const matchGrp = (match.group || "").trim();
+        const isThisGroupMatch = matchGrp === grp.name || matchGrp === `สาย ${grp.name}` || matchGrp === `กลุ่ม ${grp.name}`;
+        if (!isThisGroupMatch) return;
+
+        const isPlayedMatch = match.status === "จบการแข่งขัน" ||
+                              match.status === "finished" ||
+                              match.status === "ชนะบาย" ||
+                              (match.scoreA !== undefined && match.scoreA !== null && match.scoreA !== "" && match.scoreB !== undefined && match.scoreB !== null && match.scoreB !== "" && match.status !== "ยังไม่แข่งขัน" && match.status !== "เลื่อนการแข่งขัน" && match.status !== "ยกเลิกการแข่งขัน") ||
+                              (Number(match.scoreA) > 0 || Number(match.scoreB) > 0);
+        if (!isPlayedMatch) return;
+        if (match.teamA === teamName || match.teamB === teamName) {
+          played++;
+          const isA = match.teamA === teamName;
+          const myScore = isA ? Number(match.scoreA || 0) : Number(match.scoreB || 0);
+          const theirScore = isA ? Number(match.scoreB || 0) : Number(match.scoreA || 0);
+          gf += myScore;
+          ga += theirScore;
+          if (myScore > theirScore) won++;
+          else if (myScore === theirScore) drawn++;
+          else lost++;
+        }
+      });
+      const gd = gf - ga;
+      const points = (won * 3) + drawn;
+      return { name: teamName, played, won, drawn, lost, gf, ga, gd, points };
+    }).sort((a: any, b: any) => {
+      if (b.points !== a.points) return b.points - a.points;
+      if (b.gd !== a.gd) return b.gd - a.gd;
+      if (b.gf !== a.gf) return b.gf - a.gf;
+      return a.name.localeCompare(b.name);
+    });
+
+    groupRankings[grp.name] = teamsStats.map((t: any) => t.name);
+  });
+
+  const resolved = fixtures.map(f => ({ ...f }));
+  const matchMap = new Map<number, any>();
+  resolved.forEach(m => matchMap.set(m.matchNo, m));
+
+  const resolveTeamName = (teamName: string) => {
+    if (!teamName || typeof teamName !== "string") return teamName;
+    const trimmed = teamName.trim();
+
+    // Check group rank: e.g. "ที่ 1 สาย D", "ที่ 2 สาย A"
+    const grpMatch = trimmed.match(/(?:ที่|อันดับ)?\s*([1-4])\s*(?:สาย|กลุ่ม)\s*([A-Z])/i);
+    if (grpMatch) {
+      const rankIdx = parseInt(grpMatch[1], 10) - 1;
+      const grpLetter = grpMatch[2].toUpperCase();
+      if (groupRankings[grpLetter] && groupRankings[grpLetter][rankIdx]) {
+        return groupRankings[grpLetter][rankIdx];
+      }
+      return teamName;
+    }
+
+    // Check match winner: e.g. "ผู้ชนะคู่ที่ 25", "ทีมชนะคู่ที่ 31"
+    const winMatch = trimmed.match(/(?:ผู้ชนะ|ทีมชนะ|ชนะ)\s*(?:คู่ที่|นัดที่)?\s*(\d+)/);
+    if (winMatch) {
+      const targetNo = parseInt(winMatch[1], 10);
+      const target = matchMap.get(targetNo);
+      if (target) {
+        const isPlayed = target.status === "จบการแข่งขัน" || target.status === "finished" || target.status === "ชนะบาย" ||
+          (target.scoreA !== "" && target.scoreA !== undefined && target.scoreA !== null &&
+           target.scoreB !== "" && target.scoreB !== undefined && target.scoreB !== null && target.status !== "ยังไม่แข่งขัน");
+
+        if (isPlayed) {
+          const sA = Number(target.scoreA || 0);
+          const sB = Number(target.scoreB || 0);
+          const pA = target.penaltyA !== "" && target.penaltyA !== undefined && target.penaltyA !== null ? Number(target.penaltyA) : null;
+          const pB = target.penaltyB !== "" && target.penaltyB !== undefined && target.penaltyB !== null ? Number(target.penaltyB) : null;
+
+          if (pA !== null && pB !== null && pA !== pB) {
+            return pA > pB ? target.teamA : target.teamB;
+          }
+          if (sA > sB) return target.teamA;
+          if (sB > sA) return target.teamB;
+        }
+      }
+      return teamName;
+    }
+
+    return teamName;
+  };
+
+  for (let pass = 0; pass < 3; pass++) {
+    resolved.forEach(m => {
+      m.teamA = resolveTeamName(m.teamA);
+      m.teamB = resolveTeamName(m.teamB);
+    });
+  }
+
+  return resolved;
+}
+
 // ─── component ───────────────────────────────────────────────────────────────
 export default function AdminDashboard() {
   const router  = useRouter();
@@ -248,8 +355,45 @@ export default function AdminDashboard() {
       const arr: any[] = copy.fixtures[key] ?? [];
       const i = arr.findIndex((m: any) => m.id === id);
       if (i >= 0) Object.assign(arr[i], fields);
+
+      // 🏆 Auto-resolve advancing knockout teams for current division/age
+      const grps = copy.groups[key] ?? [];
+      const overrides = copy.standingsOverrides?.[key];
+      const resolved = resolveKnockoutFixtures(arr, grps, overrides);
+      for (let j = 0; j < arr.length; j++) {
+        arr[j].teamA = resolved[j].teamA;
+        arr[j].teamB = resolved[j].teamB;
+      }
+
       return copy;
     });
+
+  const handleAutoPopulateKnockoutTeams = () => {
+    if (!data) return;
+    setData((prev: any) => {
+      const copy = JSON.parse(JSON.stringify(prev));
+      let totalUpdated = 0;
+      for (const catKey of Object.keys(copy.fixtures)) {
+        const catFixtures = copy.fixtures[catKey] || [];
+        const catGroups = copy.groups[catKey] || [];
+        const catOverrides = copy.standingsOverrides?.[catKey];
+
+        const resolved = resolveKnockoutFixtures(catFixtures, catGroups, catOverrides);
+        for (let i = 0; i < catFixtures.length; i++) {
+          if (catFixtures[i].teamA !== resolved[i].teamA) {
+            catFixtures[i].teamA = resolved[i].teamA;
+            totalUpdated++;
+          }
+          if (catFixtures[i].teamB !== resolved[i].teamB) {
+            catFixtures[i].teamB = resolved[i].teamB;
+            totalUpdated++;
+          }
+        }
+      }
+      showToast(`⚡ อัปเดตทีมเข้ารอบน็อคเอาท์อัตโนมัติสำเร็จ (${totalUpdated} ทีม) กรุณากด "บันทึก Cloud"`);
+      return copy;
+    });
+  };
 
   const handleSaveMatchEdit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -524,6 +668,16 @@ export default function AdminDashboard() {
             }}
           >
             🌐 ดูหน้าเว็บจริง
+          </button>
+          <button
+            onClick={handleAutoPopulateKnockoutTeams}
+            style={{
+              padding: "0.45rem 0.95rem", borderRadius: "8px",
+              border: "1px solid #38BDF8", background: "rgba(56, 189, 248, 0.15)",
+              color: "#38BDF8", fontSize: "0.82rem", fontWeight: 800, cursor: "pointer",
+            }}
+          >
+            ⚡ อัปเดตทีมรอบน็อคเอาท์
           </button>
           <button
             onClick={handleSave}
